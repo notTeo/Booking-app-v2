@@ -9,6 +9,8 @@ export const shopIdParamValidation = [
   param('shopId').notEmpty().withMessage('shopId is required'),
 ];
 
+// A duration of 0 makes the service an extra: done alongside another service,
+// so it adds no time and cannot be booked alone (see booking.service.ts).
 export const createServiceValidation = [
   param('shopId').notEmpty().withMessage('shopId is required'),
   body('name')
@@ -33,8 +35,8 @@ export const createServiceValidation = [
   body('duration')
     .notEmpty()
     .withMessage('Duration is required')
-    .isInt({ min: 1, max: 1440 })
-    .withMessage('Duration must be a whole number of minutes, 1 to 1440'),
+    .isInt({ min: 0, max: 1440 })
+    .withMessage('Duration must be a whole number of minutes, 0 to 1440'),
   body('price')
     .notEmpty()
     .withMessage('Price is required')
@@ -75,8 +77,8 @@ export const updateServiceValidation = [
     ),
   body('duration')
     .optional()
-    .isInt({ min: 1, max: 1440 })
-    .withMessage('Duration must be a whole number of minutes, 1 to 1440'),
+    .isInt({ min: 0, max: 1440 })
+    .withMessage('Duration must be a whole number of minutes, 0 to 1440'),
   body('price')
     .optional()
     .isInt({ min: 0, max: PRICE_MAX_CENTS })

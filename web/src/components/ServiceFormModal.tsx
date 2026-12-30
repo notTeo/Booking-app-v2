@@ -67,13 +67,15 @@ export default function ServiceFormModal({ title, submitLabel, form, onChange, o
                 id={`${uid}-duration`}
                 className="input"
                 type="number"
-                min="1"
+                min="0"
                 value={form.duration}
                 onChange={(e) => onChange('duration', e.target.value)}
                 required
                 placeholder="30"
+                aria-describedby={`${uid}-duration-hint`}
                 disabled={submitting}
               />
+              <p id={`${uid}-duration-hint`} className="field__hint">{t.services.durationHint}</p>
             </div>
             <div className="field">
               <label className="field__label" htmlFor={`${uid}-price`}>{t.services.price} (€)</label>
