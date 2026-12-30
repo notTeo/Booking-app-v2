@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { buildISODateTime, anticipatedRuleCodes, groupSlotSections } from './wizardUtils';
-import type { SlotsResponse } from '../../api/public.api';
+import { buildISODateTime, anticipatedRuleCodes, canBookServices, extrasLast, groupSlotSections } from './wizardUtils';
+import type { Service, SlotsResponse } from '../../api/public.api';
 
 const ATHENS = 'Europe/Athens';
 
@@ -189,5 +189,20 @@ describe("groupSlotSections", () => {
     expect(groupSlotSections([s("09:00")], false).map((g) => g.key)).toEqual([
       "working",
     ]);
+  });
+});
+
+describe('extras (services of 0 minutes)', () => {
+  const service = (id: string, duration: number) => ({ id, duration }) as Service;
+  const [mask, cut, wax, beard] = [service('mask', 0), service('cut', 30), service('wax', 0), service('beard', 15)];
+
+  it('come after the services that take time', () => {
+    expect(extrasLast([mask, cut, wax, beard]).map((s) => s.id)).toEqual(['cut', 'beard', 'mask', 'wax']);
+  });
+
+  it('need a service that takes time', () => {
+    expect(canBookServices([])).toBe(false);
+    expect(canBookServices([mask, wax])).toBe(false);
+    expect(canBookServices([mask, cut])).toBe(true);
   });
 });

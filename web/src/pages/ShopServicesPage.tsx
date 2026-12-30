@@ -296,7 +296,7 @@ export default function ShopServicesPage() {
                     {!service.showOnPublicPage && (
                       <span className="badge badge--neutral badge--wrap">{t.services.internalOnly}</span>
                     )}
-                    <span className="badge badge--neutral badge--wrap">{formatDuration(service.duration)}</span>
+                    <span className="badge badge--neutral badge--wrap">{service.duration === 0 ? t.services.extra : formatDuration(service.duration)}</span>
                     <span className="badge badge--neutral badge--wrap">{formatPrice(service.price)}</span>
                   </div>
                 </div>

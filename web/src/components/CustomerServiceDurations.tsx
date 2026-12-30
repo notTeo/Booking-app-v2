@@ -43,7 +43,8 @@ export default function CustomerServiceDurations({ shopId, customerId, durations
 
   const savedDraft = toDraft(durations);
   // Active services, plus an inactive one that still carries a custom duration.
-  const rows = (services ?? []).filter((s) => s.isActive || savedDraft[s.id] !== undefined);
+  // Extras (0 minutes) add no time for anyone, so they are not listed.
+  const rows = (services ?? []).filter((s) => s.duration > 0 && (s.isActive || savedDraft[s.id] !== undefined));
   const isDirty = rows.some((s) => (draft[s.id] ?? '') !== (savedDraft[s.id] ?? ''));
   const allValid = rows.every((s) => isValid(draft[s.id] ?? ''));
 

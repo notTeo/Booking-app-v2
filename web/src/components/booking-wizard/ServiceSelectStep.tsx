@@ -3,7 +3,7 @@ import { faCheck, faClock } from '@fortawesome/free-solid-svg-icons';
 import type { Service } from '../../api/public.api';
 import { useLang } from '../../context/LanguageContext';
 import { MAX_SERVICES } from '../../hooks/useBookingWizard';
-import { formatDuration, formatPrice, servicesSummary } from './wizardUtils';
+import { canBookServices, extrasLast, formatDuration, formatPrice, isExtra, servicesSummary } from './wizardUtils';
 
 /**
  * The services to choose from. By default one is picked and the wizard moves
@@ -34,15 +34,18 @@ export default function ServiceSelectStep({
   const chosen = selectedIds ?? [];
   const durationOf = (s: Service) => customDurations?.[s.id] ?? s.duration;
   const picked = services.filter((s) => chosen.includes(s.id));
+  // An extra cannot be a booking's only service, so picking one service leaves them out.
+  const offered = multi ? extrasLast(services) : services.filter((s) => !isExtra(s) || chosen.includes(s.id));
+  const onlyExtras = picked.length > 0 && !canBookServices(picked);
   const atLimit = chosen.length >= MAX_SERVICES;
 
   return (
     <div className="public-wizard-panel">
-      {services.length === 0 ? (
+      {offered.length === 0 ? (
         <p>{t.public.noServices}</p>
       ) : (
         <div className={`public-options${multi ? ' public-options--list' : ''}`} role={multi ? 'group' : 'radiogroup'} aria-label={t.public.service}>
-          {services.map((s) => {
+          {offered.map((s) => {
             const selected = chosen.includes(s.id);
             return (
               <button
@@ -67,7 +70,7 @@ export default function ServiceSelectStep({
                   <span className="service-card__name">{s.name}</span>
                   {s.description && <span className="service-card__desc">{s.description}</span>}
                   <span className="service-card__meta">
-                    <FontAwesomeIcon icon={faClock} aria-hidden="true" /> {formatDuration(durationOf(s))}
+                    <FontAwesomeIcon icon={faClock} aria-hidden="true" /> {isExtra(s) ? t.public.extraTime : formatDuration(durationOf(s))}
                     {customDurations?.[s.id] !== undefined && customDurations[s.id] !== s.duration && (
                       <span className="badge badge--accent">{t.customers.customDurationsBadge}</span>
                     )}
@@ -80,10 +83,11 @@ export default function ServiceSelectStep({
         </div>
       )}
       {multi && atLimit && <p className="field__hint">{t.public.servicesLimit.replace('{n}', String(MAX_SERVICES))}</p>}
+      {onlyExtras && <p className="field__hint" role="status">{t.public.onlyExtras}</p>}
       {multi && onContinue && (
         <>
           {picked.length > 1 && <p className="t-body-sm t-muted">{servicesSummary(t.public, picked, durationOf)}</p>}
-          <button type="button" className="btn" disabled={picked.length === 0} onClick={onContinue}>
+          <button type="button" className="btn" disabled={!canBookServices(picked)} onClick={onContinue}>
             {t.public.continue}
           </button>
         </>
