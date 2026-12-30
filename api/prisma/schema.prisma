@@ -498,14 +498,17 @@ model PushSubscription {
 }
 
 model RefreshToken {
-  id         String   @id @default(cuid())
-  token      String   @unique
-  family     String
-  userId     String
-  user       User     @relation(fields: [userId], references: [id])
-  expiresAt  DateTime @db.Timestamptz(3)
-  rememberMe Boolean  @default(true)
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  id            String   @id @default(cuid())
+  token         String   @unique
+  // The (hashed) token this one replaced. For a few seconds that one may be
+  // presented again: the browser never got the answer that carried this one.
+  previousToken String?  @unique
+  family        String
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  expiresAt     DateTime @db.Timestamptz(3)
+  rememberMe    Boolean  @default(true)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model EmailVerificationToken {

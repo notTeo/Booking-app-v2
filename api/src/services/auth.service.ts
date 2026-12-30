@@ -231,10 +231,47 @@ export const loginUser = async ({
   };
 };
 
-// A second refresh carrying a just-rotated token is two tabs (or a page load
-// plus an interceptor) racing, not theft. Inside this window it is a retryable
-// 401 that leaves the winner's session alone; outside it, reuse still revokes.
+// A second refresh carrying a just-rotated token is two tabs racing, or a page
+// left before the answer (and its new cookie) arrived, not theft. Inside this
+// window the token gets a new one again; outside it, reuse still revokes.
 export const REFRESH_RACE_WINDOW_MS = 10_000;
+
+// The token was rotated moments ago: give its holder a token of their own in the
+// same family. Only the very token the successor replaced counts, never an older
+// one, and the window runs from that rotation, so replaying does not extend it.
+// Touching the successor's row locks it, so a logout that deletes it wins.
+const reissueAfterRotation = async (token: string) => {
+  const previousToken = hashToken(token);
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.refreshToken.updateMany({
+      where: {
+        previousToken,
+        createdAt: { gt: new Date(Date.now() - REFRESH_RACE_WINDOW_MS) },
+      },
+      data: { previousToken },
+    });
+    if (count === 0) return null;
+    const successor = await tx.refreshToken.findUniqueOrThrow({
+      where: { previousToken },
+    });
+    const newRefreshToken = signRefreshToken(successor.userId);
+    await tx.refreshToken.create({
+      data: {
+        token: hashToken(newRefreshToken),
+        family: successor.family,
+        userId: successor.userId,
+        expiresAt: getRefreshTokenExpiry(successor.rememberMe),
+        rememberMe: successor.rememberMe,
+        createdAt: new Date(),
+      },
+    });
+    return {
+      accessToken: signAccessToken(successor.userId),
+      newRefreshToken,
+      rememberMe: successor.rememberMe,
+    };
+  });
+};
 
 // The presented token is not in the table: it was rotated or never existed.
 // Compares against createdAt, which every refreshToken.create sets from the
@@ -275,7 +312,10 @@ export const refreshAccessToken = async (token: string) => {
     where: { token: hashToken(token) },
   });
 
-  if (!stored) return rejectRotatedToken(payload.userId);
+  if (!stored)
+    return (
+      (await reissueAfterRotation(token)) ?? rejectRotatedToken(payload.userId)
+    );
 
   if (stored.expiresAt < new Date()) {
     await prisma.refreshToken.deleteMany({
@@ -293,9 +333,17 @@ export const refreshAccessToken = async (token: string) => {
       where: { token: hashToken(token) },
     });
     if (count !== 1) return false;
+    // Tokens of this login that were issued twice and never picked up.
+    await tx.refreshToken.deleteMany({
+      where: {
+        family: stored.family,
+        createdAt: { lt: new Date(Date.now() - REFRESH_RACE_WINDOW_MS) },
+      },
+    });
     await tx.refreshToken.create({
       data: {
         token: hashToken(newRefreshToken),
+        previousToken: hashToken(token),
         family: stored.family,
         userId: payload.userId,
         expiresAt: getRefreshTokenExpiry(stored.rememberMe),
@@ -305,7 +353,10 @@ export const refreshAccessToken = async (token: string) => {
     });
     return true;
   });
-  if (!rotated) return rejectRotatedToken(payload.userId);
+  if (!rotated)
+    return (
+      (await reissueAfterRotation(token)) ?? rejectRotatedToken(payload.userId)
+    );
 
   const accessToken = signAccessToken(payload.userId);
 
@@ -315,9 +366,15 @@ export const refreshAccessToken = async (token: string) => {
 };
 
 export const logoutUser = async (token: string) => {
-  await prisma.refreshToken.deleteMany({
-    where: { token: hashToken(token) },
+  // The whole family: a refresh answered twice leaves two tokens of one login.
+  const stored = await prisma.refreshToken.findFirst({
+    where: {
+      OR: [{ token: hashToken(token) }, { previousToken: hashToken(token) }],
+    },
+    select: { family: true },
   });
+  if (stored)
+    await prisma.refreshToken.deleteMany({ where: { family: stored.family } });
 
   logger.info('User logged out');
 };
@@ -413,7 +470,9 @@ export const getSessions = async (userId: string) => {
     select: { id: true, family: true, createdAt: true, expiresAt: true },
     orderBy: { createdAt: 'desc' },
   });
-  return sessions;
+  // One login is one session, even while it holds two tokens.
+  const seen = new Set<string>();
+  return sessions.filter((s) => !seen.has(s.family) && seen.add(s.family));
 };
 
 export const revokeAllSessions = async (

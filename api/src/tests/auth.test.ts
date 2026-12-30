@@ -365,7 +365,7 @@ describe('POST /auth/refresh', () => {
     await api.post('/auth/refresh').set('Cookie', cookieHeader);
 
     // Use the original token again once the refresh-race window has passed
-    // (a replay inside it is a retryable REFRESH_RACE, see refreshRace.test.ts)
+    // (a replay inside it gets a new token, see refreshRace.test.ts)
     vi.setSystemTime(new Date(Date.now() + REFRESH_RACE_WINDOW_MS + 1000));
     const res = await api.post('/auth/refresh').set('Cookie', cookieHeader);
 
