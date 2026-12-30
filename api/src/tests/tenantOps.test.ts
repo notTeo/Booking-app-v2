@@ -114,6 +114,12 @@ describe('seedHairology', () => {
       { name: 'Cut', duration: 30, price: 2000 },
       { name: 'Colour', duration: 90, price: 6000 },
     ],
+    // Its own hours, so the shop's real ones can change.
+    hours: {
+      ...HAIROLOGY.hours,
+      MON: [{ startTime: '10:00', endTime: '20:00' }],
+      SUN: null,
+    },
   };
   const owner = {
     ownerName: 'Owner',
@@ -121,10 +127,10 @@ describe('seedHairology', () => {
     password: 'Sup3r-Secret!',
   };
 
-  it('refuses to run while the placeholder data is unconfirmed', async () => {
-    await expect(seedHairology({ ...owner })).rejects.toThrow(
-      /not been confirmed/,
-    );
+  it('refuses to run while the data is unconfirmed', async () => {
+    await expect(
+      seedHairology({ ...owner, confirmed: false }),
+    ).rejects.toThrow(/not been confirmed/);
     expect(await prisma.shop.count()).toBe(0);
   });
 
