@@ -33,46 +33,75 @@ async function loginFresh(email: string) {
 const refresh = (cookie: string) =>
   api.post('/auth/refresh').set('Cookie', cookie);
 
-// Two tabs (or a page load plus an interceptor) refreshing at the same moment
-// present the same cookie twice. Exactly one rotation may win; the other must
-// be a clean, retryable 401 and must not take the winner's session with it.
+const tokens = (userId: string) =>
+  prisma.refreshToken.count({ where: { userId } });
+
+// Two tabs refreshing at the same moment, or a page left before the answer
+// arrived, present the same cookie twice. Neither may log the user out.
 describe('POST /auth/refresh: two simultaneous requests with one cookie', () => {
-  it(`one wins, the other is a REFRESH_RACE 401, and the session survives (x${ROUNDS})`, async () => {
+  it(`both get a cookie that works (x${ROUNDS})`, async () => {
     for (let i = 0; i < ROUNDS; i++) {
-      const { cookie, userId } = await loginFresh(`race-${i}@example.com`);
+      const { cookie } = await loginFresh(`race-${i}@example.com`);
 
       const results = await Promise.all([refresh(cookie), refresh(cookie)]);
       const label = `round ${i}: ${results.map((r) => r.status).join('+')}`;
-
-      const wins = results.filter((r) => r.status === 200);
-      const losses = results.filter((r) => r.status === 401);
-      expect(wins, label).toHaveLength(1);
-      expect(losses, label).toHaveLength(1);
-      expect(losses[0].body.code, label).toBe('REFRESH_RACE');
       expect(
-        await prisma.refreshToken.count({ where: { userId } }),
+        results.map((r) => r.status),
         label,
-      ).toBe(1);
+      ).toEqual([200, 200]);
 
-      // The winner's new cookie still works.
-      expect((await refresh(cookieOf(wins[0]))).status, label).toBe(200);
+      // Whichever answer the browser kept, the session goes on.
+      const [a, b] = results.map(cookieOf);
+      expect(a, label).not.toBe(b);
+      expect((await refresh(a)).status, label).toBe(200);
+      expect((await refresh(b)).status, label).toBe(200);
     }
   });
 });
 
 describe('replaying a rotated cookie', () => {
-  it('inside the window is a REFRESH_RACE 401 that leaves the session alone', async () => {
-    const { cookie, userId } = await loginFresh('in-window@example.com');
-    const winner = await refresh(cookie);
-    expect(winner.status).toBe(200);
+  it('inside the window gets a new cookie: the first answer was lost', async () => {
+    const { cookie } = await loginFresh('in-window@example.com');
+    const lost = await refresh(cookie);
+    expect(lost.status).toBe(200);
 
     vi.setSystemTime(Date.now() + REFRESH_RACE_WINDOW_MS - 1000);
     const replay = await refresh(cookie);
 
+    expect(replay.status).toBe(200);
+    expect(replay.body.data.accessToken).toBeTruthy();
+    expect((await refresh(cookieOf(replay))).status).toBe(200);
+  });
+
+  it('does not extend the window by replaying', async () => {
+    const { cookie, userId } = await loginFresh('extend@example.com');
+    await refresh(cookie);
+    vi.setSystemTime(Date.now() + REFRESH_RACE_WINDOW_MS - 1000);
+    expect((await refresh(cookie)).status).toBe(200);
+
+    vi.setSystemTime(Date.now() + 2000);
+    // Not honoured. The replay a moment ago counts as recent activity, so it is
+    // refused without revoking.
+    const late = await refresh(cookie);
+    expect(late.status).toBe(401);
+    expect(late.body.code).toBe('REFRESH_RACE');
+
+    vi.setSystemTime(Date.now() + REFRESH_RACE_WINDOW_MS);
+    expect((await refresh(cookie)).body.message).toContain(
+      'Session invalidated',
+    );
+    expect(await tokens(userId)).toBe(0);
+  });
+
+  it('only honours the token just replaced, not an older one', async () => {
+    const { cookie: oldest } = await loginFresh('older@example.com');
+    const second = cookieOf(await refresh(oldest));
+    const third = cookieOf(await refresh(second));
+
+    const replay = await refresh(oldest);
     expect(replay.status).toBe(401);
     expect(replay.body.code).toBe('REFRESH_RACE');
-    expect(await prisma.refreshToken.count({ where: { userId } })).toBe(1);
-    expect((await refresh(cookieOf(winner))).status).toBe(200);
+    expect((await refresh(third)).status).toBe(200);
   });
 
   it('outside the window revokes every session (reuse detection)', async () => {
@@ -84,6 +113,31 @@ describe('replaying a rotated cookie', () => {
 
     expect(replay.status).toBe(401);
     expect(replay.body.message).toContain('Session invalidated');
-    expect(await prisma.refreshToken.count({ where: { userId } })).toBe(0);
+    expect(await tokens(userId)).toBe(0);
+  });
+
+  it('gets nothing after a logout, whichever cookie logged out', async () => {
+    const { cookie, userId } = await loginFresh('logout@example.com');
+    await refresh(cookie);
+    const kept = cookieOf(await refresh(cookie));
+    expect(await tokens(userId)).toBe(2);
+
+    await api.post('/auth/logout').set('Cookie', kept);
+    expect(await tokens(userId)).toBe(0);
+    expect((await refresh(cookie)).status).toBe(401);
+  });
+
+  it('is one session in the list, and the unused token goes at the next refresh', async () => {
+    const { cookie, userId } = await loginFresh('tidy@example.com');
+    await refresh(cookie);
+    const replay = await refresh(cookie);
+    const list = await api
+      .get('/auth/sessions')
+      .set('Authorization', `Bearer ${replay.body.data.accessToken}`);
+    expect(list.body.data.sessions).toHaveLength(1);
+
+    vi.setSystemTime(Date.now() + REFRESH_RACE_WINDOW_MS + 1000);
+    expect((await refresh(cookieOf(replay))).status).toBe(200);
+    expect(await tokens(userId)).toBe(1);
   });
 });
