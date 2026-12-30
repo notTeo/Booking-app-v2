@@ -128,9 +128,9 @@ describe('seedHairology', () => {
   };
 
   it('refuses to run while the data is unconfirmed', async () => {
-    await expect(
-      seedHairology({ ...owner, confirmed: false }),
-    ).rejects.toThrow(/not been confirmed/);
+    await expect(seedHairology({ ...owner, confirmed: false })).rejects.toThrow(
+      /not been confirmed/,
+    );
     expect(await prisma.shop.count()).toBe(0);
   });
 
