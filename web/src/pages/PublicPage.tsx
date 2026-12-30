@@ -11,7 +11,7 @@ import WizardProgress from '../components/booking-wizard/WizardProgress';
 import ServiceSelectStep from '../components/booking-wizard/ServiceSelectStep';
 import StaffSelectStep from '../components/booking-wizard/StaffSelectStep';
 import DateTimeStep from '../components/booking-wizard/DateTimeStep';
-import { buildISODateTime, formatDuration, servicesSummary } from '../components/booking-wizard/wizardUtils';
+import { buildISODateTime, formatDuration, canBookServices, servicesSummary } from '../components/booking-wizard/wizardUtils';
 import { shiftDate, todayInZone } from '../utils/shopTime';
 import { getApiError, isBookingRuleViolation, PRODUCT_OUT_OF_STOCK } from '../api/booking.api';
 import { isPlausibleSlug, publicProfilePath } from '../utils/publicLink';
@@ -527,10 +527,10 @@ function PublicBookingPage({ slug }: { slug: string }) {
                 <button
                   type="button"
                   className="btn btn--block"
-                  disabled={picked.length === 0}
+                  disabled={!canBookServices(picked)}
                   onClick={wizard.continueFromServices}
                 >
-                  {picked.length === 0 ? t.public.chooseServiceToContinue : t.public.continue}
+                  {!canBookServices(picked) ? t.public.chooseServiceToContinue : t.public.continue}
                 </button>
               )}
               {step === 3 && (

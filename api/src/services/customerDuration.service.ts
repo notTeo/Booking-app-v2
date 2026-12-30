@@ -17,7 +17,8 @@ export const resolveDuration = async (
   service: { id: string; duration: number },
   customer?: DurationCustomer | null,
 ): Promise<number> => {
-  if (!customer) return service.duration;
+  // An extra (0 minutes) adds no time for anyone.
+  if (!customer || service.duration === 0) return service.duration;
   const own = await db.customerServiceDuration.findFirst({
     where: {
       serviceId: service.id,

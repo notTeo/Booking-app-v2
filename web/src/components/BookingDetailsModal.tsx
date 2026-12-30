@@ -99,7 +99,7 @@ export default function BookingDetailsModal({
       ? booking.services.map((s) => ({ name: s.name, price: s.price, duration: s.duration as number | null }))
       : [{ name: booking.service.name, price: booking.service.price, duration: null as number | null }];
   const servicesTotal = serviceLines.reduce((sum, l) => sum + l.price, 0);
-  const minutesLabel = (m: number) => (m < 60 ? t.bookings.detail.minutes.replace('{n}', String(m)) : formatDuration(m));
+  const minutesLabel = (m: number) => (m === 0 ? t.public.extraTime : m < 60 ? t.bookings.detail.minutes.replace('{n}', String(m)) : formatDuration(m));
   const products = booking.products ?? [];
   const productsTotal = products.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
   const canMove = canReschedule && !isBlock && (booking.status === 'PENDING' || booking.status === 'CONFIRMED');

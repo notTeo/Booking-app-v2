@@ -662,6 +662,8 @@ export interface Translations {
     isActive: string;
     showOnPublicPage: string;
     showOnPublicPageHint: string;
+    durationHint: string;
+    extra: string;
     internalOnly: string;
     save: string;
     cancel: string;
@@ -963,6 +965,8 @@ export interface Translations {
     change: string;
     servicesChosen: string;
     servicesLimit: string;
+    extraTime: string;
+    onlyExtras: string;
     openMap: string;
     callShop: string;
     stepLabel: string;
@@ -2210,6 +2214,8 @@ home: {
       price: 'Τιμή',
       isActive: 'Ενεργή',
       showOnPublicPage: 'Εμφάνιση στη δημόσια σελίδα',
+      durationHint: '0 = γίνεται παράλληλα με άλλη υπηρεσία.',
+      extra: 'Χωρίς επιπλέον χρόνο',
       showOnPublicPageHint: 'Όταν είναι κλειστό, μόνο η ομάδα μπορεί να κλείσει ραντεβού για αυτή την υπηρεσία.',
       internalOnly: 'Εσωτερική',
       save: 'Αποθήκευση',
@@ -2525,6 +2531,8 @@ home: {
       bookingAs: "Κράτηση ως {name}",
       change: "Αλλαγή",
       servicesChosen: "{n} υπηρεσίες · {duration} · {price}",
+      extraTime: "Χωρίς επιπλέον χρόνο",
+      onlyExtras: "Αυτό γίνεται μαζί με άλλη υπηρεσία. Διάλεξε και μία από τις υπόλοιπες.",
       servicesLimit: "Έως {n} υπηρεσίες σε μία κράτηση.",
       openMap: "Άνοιγμα στους χάρτες",
       callShop: "Κλήση στο {phone}",
@@ -3797,6 +3805,8 @@ home: {
       price: 'Price',
       isActive: 'Active',
       showOnPublicPage: 'Show on public page',
+      durationHint: '0 = done alongside another service.',
+      extra: 'No extra time',
       showOnPublicPageHint: 'When off, only your team can book this service.',
       internalOnly: 'Internal',
       save: 'Save',
@@ -4112,6 +4122,8 @@ home: {
       bookingAs: "Booking as {name}",
       change: "Change",
       servicesChosen: "{n} services · {duration} · {price}",
+      extraTime: "No extra time",
+      onlyExtras: "This is done alongside another service. Pick one of the others too.",
       servicesLimit: "Up to {n} services in one booking.",
       openMap: "Open in maps",
       callShop: "Call {phone}",

@@ -13,6 +13,18 @@ export function formatPrice(cents: number): string {
   return `€${(cents / 100).toFixed(2)}`;
 }
 
+/** An extra takes no time of its own, so it only goes with a service that does. */
+export const isExtra = (s: Service) => s.duration === 0;
+
+/** Extras after the other services, both in the shop's order. */
+export const extrasLast = (services: Service[]): Service[] => [
+  ...services.filter((s) => !isExtra(s)),
+  ...services.filter(isExtra),
+];
+
+/** The services chosen can be booked: at least one of them takes time. */
+export const canBookServices = (chosen: Service[]) => chosen.some((s) => !isExtra(s));
+
 /** "2 services · 50m · €45.00" for the services chosen so far. */
 export const servicesSummary = (
   t: { servicesChosen: string },

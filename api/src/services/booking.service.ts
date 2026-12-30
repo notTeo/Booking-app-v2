@@ -331,9 +331,19 @@ const requestedServiceIds = (data: {
   return ids;
 };
 
+/** Extras take no time of their own, so they need a service that does. */
+const onlyExtras = () =>
+  new AppError(
+    400,
+    'An extra has to be booked together with another service',
+    'ONLY_EXTRAS',
+  );
+
 /**
  * Loads the chosen services in order and works out each one's length for this
- * customer: a booking's length is those added up. The public page only
+ * customer: a booking's length is those added up. Extras (0 minutes) go after
+ * the rest, so the booking's primary service is always one that takes time,
+ * and extras alone are refused. The public page only
  * offers services shown there. Runs inside the booking's transaction.
  */
 const resolveServices = async (
@@ -352,8 +362,11 @@ const resolveServices = async (
   });
   if (found.length !== ids.length) throw new AppError(404, 'Service not found');
   const byId = new Map(found.map((s) => [s.id, s]));
+  if (found.every((s) => s.duration === 0)) throw onlyExtras();
+  const isExtra = (id: string) => byId.get(id)!.duration === 0;
+  const ordered = [...ids.filter((id) => !isExtra(id)), ...ids.filter(isExtra)];
   const lines = [];
-  for (const [position, id] of ids.entries()) {
+  for (const [position, id] of ordered.entries()) {
     const service = byId.get(id)!;
     const duration = await resolveDuration(tx, shopId, service, opts.customer);
     lines.push({
@@ -1038,6 +1051,13 @@ export const getAvailableSlots = async (
           options.customer ?? forBooking,
         );
   }
+  if (duration === 0) {
+    // A booking whose service was turned into an extra later keeps its length.
+    if (options.serviceIds || existingBooking?.serviceId !== serviceId)
+      throw onlyExtras();
+    duration = existingBooking.services.reduce((n, s) => n + s.duration, 0);
+    if (duration === 0) throw onlyExtras();
+  }
 
   const {
     timezone: zone,
@@ -1564,10 +1584,13 @@ export const updateBooking = async (
     const finalStartTime = data.startTime
       ? new Date(data.startTime)
       : existing.startTime;
+    if (serviceChanged && newService?.duration === 0) throw onlyExtras();
     // A booking with several services keeps its length (and them) unless a
-    // different service is chosen.
+    // different service is chosen. So does one whose service has since become
+    // an extra.
     const duration =
-      !serviceChanged && existing.services.length > 1
+      !serviceChanged &&
+      (existing.services.length > 1 || existing.service.duration === 0)
         ? (existing.endTime.getTime() - existing.startTime.getTime()) / 60_000
         : await resolveDuration(tx, shopId, newService ?? existing.service, {
             customerId: existing.customerId,
@@ -1831,7 +1854,7 @@ export const rescheduleBookingByToken = async (
       );
 
     const duration =
-      existing.services.length > 1
+      existing.services.length > 1 || existing.service.duration === 0
         ? (existing.endTime.getTime() - existing.startTime.getTime()) / 60_000
         : await resolveDuration(tx, existing.shopId, existing.service, {
             customerId: existing.customerId,
